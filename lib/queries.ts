@@ -170,6 +170,7 @@ export async function getCustomerDetail(id: string) {
       source: true,
       careLogs: { orderBy: { date: "desc" } },
       orders: { orderBy: { date: "desc" }, include: { productGroup: true, employee: true, careStatus: true } },
+      tasks: { orderBy: [{ status: "asc" }, { dueDate: "asc" }], include: { employee: true } },
     },
   });
   return customer;
@@ -191,6 +192,74 @@ export async function getOrders(filters: { month?: string; employeeId?: string; 
     orderBy: { date: "desc" },
     take: 300,
   });
+}
+
+export async function getPipelineBoard(employeeId?: string) {
+  const [statuses, employees, customers] = await Promise.all([
+    prisma.careStatus.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.employee.findMany({ orderBy: { name: "asc" } }),
+    prisma.customer.findMany({
+      where: employeeId ? { employeeId } : {},
+      include: {
+        employee: true,
+        orders: { where: { isClosed: true }, select: { value: true } },
+        tasks: { where: { status: { not: "Hoàn thành" } }, select: { id: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
+
+  const columns = statuses.map((status) => {
+    const items = customers
+      .filter((c) => c.careStatusId === status.id)
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        phone: c.phone,
+        employeeName: c.employee?.name ?? null,
+        openTaskCount: c.tasks.length,
+        latestContactDate: c.latestContactDate,
+        revenue: c.orders.reduce((s, o) => s + (o.value ?? 0), 0),
+      }));
+    return {
+      status,
+      items,
+      totalRevenue: items.reduce((s, i) => s + i.revenue, 0),
+    };
+  });
+  // Customers without any care status yet still need a home column so nothing on the
+  // board silently disappears.
+  const uncategorized = customers.filter((c) => !c.careStatusId);
+
+  return { columns, uncategorized, employees, statuses };
+}
+
+export async function getTasks(filters: { employeeId?: string; status?: string }) {
+  return prisma.task.findMany({
+    where: {
+      employeeId: filters.employeeId || undefined,
+      status: filters.status || undefined,
+    },
+    include: { employee: true, customer: true },
+    orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+  });
+}
+
+export async function getTaskProgressByEmployee() {
+  const [employees, tasks] = await Promise.all([
+    prisma.employee.findMany({ orderBy: { name: "asc" } }),
+    prisma.task.findMany({ select: { employeeId: true, status: true, dueDate: true } }),
+  ]);
+  const now = new Date();
+  return employees
+    .map((e) => {
+      const own = tasks.filter((t) => t.employeeId === e.id);
+      const done = own.filter((t) => t.status === "Hoàn thành").length;
+      const overdue = own.filter((t) => t.status !== "Hoàn thành" && t.dueDate && t.dueDate < now).length;
+      return { id: e.id, name: e.name, total: own.length, done, overdue, rate: own.length > 0 ? done / own.length : 0 };
+    })
+    .filter((e) => e.total > 0);
 }
 
 export async function getKpiTable(monthStr: string) {

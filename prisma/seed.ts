@@ -21,6 +21,21 @@ function mulberry32(seed: number) {
 }
 const rand = mulberry32(42);
 
+// Fixed "today" this whole app is built around (see AGENTS/system context: 2026-08-31),
+// so demo tasks land as a realistic mix of overdue / due-soon / upcoming / done.
+const TODAY = new Date(2026, 7, 31);
+
+const TASK_TEMPLATES = [
+  "Gọi điện tư vấn lại {name}",
+  "Gửi báo giá cho {name}",
+  "Hẹn gặp demo sản phẩm với {name}",
+  "Follow up sau buổi tư vấn với {name}",
+  "Chốt hợp đồng với {name}",
+  "Xử lý phản hồi/khiếu nại của {name}",
+  "Gửi tài liệu giới thiệu sản phẩm cho {name}",
+  "Chăm sóc định kỳ khách hàng {name}",
+];
+
 const CARE_STATUSES: { name: string; sortOrder: number; color: string }[] = [
   { name: "Không quan tâm", sortOrder: 0, color: "#94a3b8" },
   { name: "Quan tâm", sortOrder: 1, color: "#60a5fa" },
@@ -98,6 +113,7 @@ type KpiRow = [string, string, string, number, number, number, null];
 
 async function main() {
   console.log("Clearing existing data...");
+  await prisma.task.deleteMany();
   await prisma.kpiTarget.deleteMany();
   await prisma.order.deleteMany();
   await prisma.careLog.deleteMany();
@@ -283,8 +299,46 @@ async function main() {
   for (const k of kpiData) dedup.set(`${k.employeeId}|${k.month.toISOString()}|${k.productGroupId}`, k);
   await prisma.kpiTarget.createMany({ data: [...dedup.values()] });
 
+  console.log("Seeding employee tasks on the sale pipeline...");
+  const pipelineCustomers = [...customerByCode.values()].filter((c) => c.employeeId);
+  const taskData: {
+    title: string;
+    employeeId: string;
+    customerId: string;
+    status: string;
+    priority: string;
+    dueDate: Date;
+    completedAt: Date | null;
+  }[] = [];
+  for (const c of pipelineCustomers) {
+    const taskCount = rand() < 0.55 ? (rand() < 0.5 ? 1 : 2) : 0;
+    for (let i = 0; i < taskCount; i++) {
+      const template = TASK_TEMPLATES[Math.floor(rand() * TASK_TEMPLATES.length)];
+      const statusRoll = rand();
+      const status = statusRoll < 0.4 ? "Cần làm" : statusRoll < 0.7 ? "Đang làm" : "Hoàn thành";
+      const dueOffsetDays = Math.floor(rand() * 26) - 10; // -10..+15 days around "today"
+      const dueDate = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() + dueOffsetDays);
+      const completedAt =
+        status === "Hoàn thành"
+          ? new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - Math.floor(rand() * 10))
+          : null;
+      taskData.push({
+        title: template.replace("{name}", c.name),
+        employeeId: c.employeeId!,
+        customerId: c.id,
+        status,
+        priority: rand() < 0.2 ? "Cao" : rand() < 0.6 ? "Bình thường" : "Thấp",
+        dueDate,
+        completedAt,
+      });
+    }
+  }
+  for (let i = 0; i < taskData.length; i += 100) {
+    await prisma.task.createMany({ data: taskData.slice(i, i + 100) });
+  }
+
   console.log(
-    `Done. ${employees.length} employees, ${customerByCode.size} customers, ${orderData.length} orders, ${dedup.size} KPI targets.`,
+    `Done. ${employees.length} employees, ${customerByCode.size} customers, ${orderData.length} orders, ${dedup.size} KPI targets, ${taskData.length} tasks.`,
   );
 }
 

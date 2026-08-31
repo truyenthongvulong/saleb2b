@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
 import CustomerForm from "@/components/CustomerForm";
 import { getCustomerDetail, getMasterData } from "@/lib/queries";
-import { addCareLog, deleteCustomer, deleteOrder } from "@/lib/actions";
+import { addCareLog, createTask, deleteCustomer, deleteOrder } from "@/lib/actions";
+import TaskStatusSelect from "@/components/TaskStatusSelect";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -90,6 +91,39 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                       {log.content && <div className="text-slate-700 whitespace-pre-line">{log.content}</div>}
                       {log.feedback && <div className="text-slate-500 whitespace-pre-line">Phản hồi: {log.feedback}</div>}
                       {log.resolution && <div className="text-slate-500 whitespace-pre-line">Xử lý: {log.resolution}</div>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-slate-800 mb-3">Công việc trên Sale Pipeline</h2>
+              <form action={createTask} className="flex flex-wrap gap-2 mb-3">
+                <input type="hidden" name="customerId" value={customer.id} />
+                {customer.employeeId && <input type="hidden" name="employeeId" value={customer.employeeId} />}
+                <input name="title" required placeholder="Thêm việc cần làm..." className="input flex-1 min-w-[140px]" />
+                <input type="date" name="dueDate" className="input" style={{ maxWidth: 150 }} />
+                <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 whitespace-nowrap">
+                  Thêm
+                </button>
+              </form>
+              {!customer.employeeId && (
+                <p className="text-xs text-amber-600 mb-2">Khách hàng chưa có nhân viên phụ trách — hãy gán trước khi giao việc.</p>
+              )}
+              {customer.tasks.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4 text-center">Chưa có công việc nào</p>
+              ) : (
+                <ul className="space-y-2 max-h-72 overflow-auto pr-1">
+                  {customer.tasks.map((t) => (
+                    <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-sm">
+                      <div>
+                        <div className="text-slate-700">{t.title}</div>
+                        <div className="text-xs text-slate-400">
+                          {t.employee?.name ?? "-"} {t.dueDate && `· Hạn ${formatDate(t.dueDate)}`}
+                        </div>
+                      </div>
+                      <TaskStatusSelect taskId={t.id} status={t.status} />
                     </li>
                   ))}
                 </ul>

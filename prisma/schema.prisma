@@ -22,6 +22,7 @@ model Employee {
   customers  Customer[]
   orders     Order[]
   kpiTargets KpiTarget[]
+  tasks      Task[]
 }
 
 model Province {
@@ -47,7 +48,8 @@ model Source {
 }
 
 // Trạng thái chăm sóc — funnel stage, editable master list with a sort order
-// so the dashboard funnel/pipeline chart renders in a stable sequence.
+// so the dashboard funnel/pipeline chart renders in a stable sequence. Doubles as the
+// column/stage a customer sits in on the Sale Pipeline board (app/pipeline).
 model CareStatus {
   id        String     @id @default(cuid())
   name      String     @unique
@@ -83,6 +85,7 @@ model Customer {
   orders            Order[]
   careLogs          CareLog[]
   documents         CustomerDocument[]
+  tasks             Task[]
 }
 
 // Lịch sử chăm sóc khách hàng
@@ -143,4 +146,22 @@ model KpiTarget {
   updatedAt      DateTime     @updatedAt
 
   @@unique([employeeId, month, productGroupId])
+}
+
+// Công việc (nhiệm vụ) của nhân viên gắn với một khách hàng/deal trên Sale Pipeline —
+// dùng để theo dõi tiến trình xử lý của từng nhân viên qua các giai đoạn chăm sóc.
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  employeeId  String?
+  employee    Employee? @relation(fields: [employeeId], references: [id])
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  status      String    @default("Cần làm") // "Cần làm" | "Đang làm" | "Hoàn thành"
+  priority    String    @default("Bình thường") // "Thấp" | "Bình thường" | "Cao"
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }

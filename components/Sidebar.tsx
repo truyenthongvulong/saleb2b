@@ -7,6 +7,8 @@ import clsx from "clsx";
 const NAV = [
   { href: "/", label: "Tổng quan", icon: "📊" },
   { href: "/kpi", label: "KPI nhân viên", icon: "🎯" },
+  { href: "/pipeline", label: "Sale Pipeline", icon: "🧩" },
+  { href: "/tasks", label: "Công việc", icon: "✅" },
   { href: "/customers", label: "Khách hàng", icon: "👥" },
   { href: "/sales", label: "Doanh số bán hàng", icon: "💰" },
   { href: "/settings", label: "Danh mục", icon: "⚙️" },

@@ -122,6 +122,47 @@ export async function deleteOrder(id: string) {
   revalidatePath("/");
 }
 
+// ---------- Sale Pipeline ----------
+export async function moveCustomerStage(customerId: string, careStatusId: string) {
+  await prisma.customer.update({ where: { id: customerId }, data: { careStatusId } });
+  revalidatePath("/pipeline");
+  revalidatePath("/customers", "layout");
+  revalidatePath("/");
+}
+
+// ---------- Employee Tasks ----------
+export async function createTask(formData: FormData) {
+  const dueDate = str(formData.get("dueDate"));
+  await prisma.task.create({
+    data: {
+      title: String(formData.get("title")).trim(),
+      description: str(formData.get("description")),
+      employeeId: str(formData.get("employeeId")) ?? null,
+      customerId: str(formData.get("customerId")) ?? null,
+      priority: str(formData.get("priority")) ?? "Bình thường",
+      dueDate: dueDate ? new Date(dueDate) : null,
+    },
+  });
+  revalidatePath("/tasks");
+  revalidatePath("/pipeline");
+}
+
+export async function setTaskStatus(id: string, status: string) {
+  await prisma.task.update({
+    where: { id },
+    data: { status, completedAt: status === "Hoàn thành" ? new Date() : null },
+  });
+  revalidatePath("/tasks");
+  revalidatePath("/pipeline");
+  revalidatePath("/customers", "layout");
+}
+
+export async function deleteTask(id: string) {
+  await prisma.task.delete({ where: { id } });
+  revalidatePath("/tasks");
+  revalidatePath("/pipeline");
+}
+
 // ---------- Master data (Danh mục) ----------
 type MasterEntity = "employee" | "province" | "productGroup" | "source" | "careStatus";
 
