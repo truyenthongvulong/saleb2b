@@ -1,0 +1,167 @@
+// CRM schema modeled after the "Báo Cáo Bán Hàng CRM" spreadsheet:
+// master data (Set up) -> customers & care history (Customer/Search) ->
+// sales transactions (Data SALE) -> monthly KPI per employee (KPI) -> dashboard (SET).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Employee {
+  id         String      @id @default(cuid())
+  code       String      @unique
+  name       String
+  phone      String?
+  email      String?
+  active     Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  customers  Customer[]
+  orders     Order[]
+  kpiTargets KpiTarget[]
+  tasks      Task[]
+}
+
+model Province {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  customers Customer[]
+  orders    Order[]
+}
+
+model ProductGroup {
+  id         String      @id @default(cuid())
+  code       String?     @unique
+  name       String      @unique
+  orders     Order[]
+  kpiTargets KpiTarget[]
+}
+
+model Source {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  customers Customer[]
+  orders    Order[]
+}
+
+// Trạng thái chăm sóc — funnel stage, editable master list with a sort order
+// so the dashboard funnel/pipeline chart renders in a stable sequence. Doubles as the
+// column/stage a customer sits in on the Sale Pipeline board (app/pipeline).
+model CareStatus {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  sortOrder Int        @default(0)
+  color     String?
+  customers Customer[]
+  orders    Order[]
+}
+
+model Customer {
+  id                String             @id @default(cuid())
+  code              String             @unique
+  name              String
+  gender            String?
+  dob               DateTime?
+  phone             String?
+  provinceId        String?
+  province          Province?          @relation(fields: [provinceId], references: [id])
+  district          String?
+  sourceId          String?
+  source            Source?            @relation(fields: [sourceId], references: [id])
+  employeeId        String?
+  employee          Employee?          @relation(fields: [employeeId], references: [id])
+  careStatusId      String?
+  careStatus        CareStatus?        @relation(fields: [careStatusId], references: [id])
+  isNew             Boolean            @default(true)
+  latestContactDate DateTime?
+  storeName         String?
+  storeAddress      String?
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  orders            Order[]
+  careLogs          CareLog[]
+  documents         CustomerDocument[]
+  tasks             Task[]
+}
+
+// Lịch sử chăm sóc khách hàng
+model CareLog {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  date       DateTime
+  content    String? // Ngày / Nội dung trao đổi
+  feedback   String? // Phản hồi / Góp ý / Vấn đề
+  resolution String? // Phương án xử lý
+  createdAt  DateTime @default(now())
+}
+
+model CustomerDocument {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  link       String?
+  date       DateTime?
+}
+
+// Dữ liệu doanh số bán hàng — one row per sales interaction / order.
+model Order {
+  id             String        @id @default(cuid())
+  date           DateTime
+  customerId     String?
+  customer       Customer?     @relation(fields: [customerId], references: [id])
+  employeeId     String?
+  employee       Employee?     @relation(fields: [employeeId], references: [id])
+  productGroupId String?
+  productGroup   ProductGroup? @relation(fields: [productGroupId], references: [id])
+  provinceId     String?
+  province       Province?     @relation(fields: [provinceId], references: [id])
+  sourceId       String?
+  source         Source?       @relation(fields: [sourceId], references: [id])
+  careStatusId   String?
+  careStatus     CareStatus?   @relation(fields: [careStatusId], references: [id])
+  storeName      String?
+  storeAddress   String?
+  isClosed       Boolean       @default(false) // đã chốt đơn
+  value          Float? // giá trị đơn hàng (doanh thu nếu đã chốt)
+  createdAt      DateTime      @default(now())
+}
+
+// Thiết lập KPI hàng tháng cho nhân viên theo từng nhóm hàng.
+// Doanh số thực tế is derived from Order at query time, never stored here.
+model KpiTarget {
+  id             String       @id @default(cuid())
+  employeeId     String
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  month          DateTime // first day of the target month
+  productGroupId String
+  productGroup   ProductGroup @relation(fields: [productGroupId], references: [id])
+  targetRevenue  Float
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([employeeId, month, productGroupId])
+}
+
+// Công việc (nhiệm vụ) của nhân viên gắn với một khách hàng/deal trên Sale Pipeline —
+// dùng để theo dõi tiến trình xử lý của từng nhân viên qua các giai đoạn chăm sóc.
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  employeeId  String?
+  employee    Employee? @relation(fields: [employeeId], references: [id])
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  status      String    @default("Cần làm") // "Cần làm" | "Đang làm" | "Hoàn thành"
+  priority    String    @default("Bình thường") // "Thấp" | "Bình thường" | "Cao"
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
